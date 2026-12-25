@@ -62,7 +62,7 @@ const riga=(e,v,kg)=>{
  const b=U().bozze[giorno+'|'+e.ex]||{};
  const sets=b.sets||v.sets||Array.from({length:v.serie||e.serie},()=>v.serie?{kg:v.kg,reps:Math.round(v.reps),rir:v.rir}:{});
  const tempi=[['Tra le serie',e.rec||90],['Dopo',e.dopo||120]].map(([t,sec])=>'<button class="pill" data-a="timer" data-v="'+sec+'" data-ex="'+esc(e.ex)+'">⏱ '+t+' '+sec+'s</button>').join('');
- return '<div class="ex es'+(v.ob?' ok':'')+'" data-ex="'+esc(e.ex)+'">'+testa+ultima(e.ex)+'<div class="set capo"><span>Serie</span><span>Kg</span><span>Rip.</span><span>RIR</span></div><div class="sets">'+sets.map(rigaSet).join('')+'</div><div class="pills"><button class="pill" data-a="piuset">+ Serie</button><button class="pill" data-a="menoset">− Serie</button></div><div class="pills">'+tempi+'</div><small id="t-'+esc(e.ex)+'"></small><input class="nota" placeholder="Note" value="'+esc(b.nota??v.nota??'')+'"></div>';
+ return '<div class="ex es'+(v.ob?' ok':'')+'" data-ex="'+esc(e.ex)+'">'+testa+(e.testo?'<div><b>'+esc(e.testo)+'</b></div>':'')+(e.nota?'<small>'+esc(e.nota)+'</small><br>':'')+ultima(e.ex)+'<div class="set capo"><span>Serie</span><span>Kg</span><span>Rip.</span><span>RIR</span></div><div class="sets">'+sets.map(rigaSet).join('')+'</div><div class="pills"><button class="pill" data-a="piuset">+ Serie</button><button class="pill" data-a="menoset">− Serie</button></div><div class="pills">'+tempi+'</div><small id="t-'+esc(e.ex)+'"></small><input class="nota" placeholder="Note" value="'+esc(b.nota??v.nota??'')+'"></div>';
 };
 const leggiSet=r=>[...r.querySelectorAll('.set:not(.capo)')].map(x=>{const v=c=>x.querySelector('.s'+c).value;return{kg:v('kg'),reps:v('reps'),rir:v('rir')}});
 const tieniBozza=r=>{U().bozze[giorno+'|'+r.dataset.ex]={sets:leggiSet(r),nota:r.querySelector('.nota').value};save()};
@@ -81,7 +81,7 @@ function oggi(){
  const k=sc.es.filter(f).length;h+='<div class="box meta">'+anello(sc.es.length?Math.round(k*100/sc.es.length):0,'allenamento')+'<div><b>'+esc(sc.nome)+'</b><br>'+k+' di '+sc.es.length+' esercizi salvati</div></div>';
  h+=sc.es.map(e=>riga(e,f(e)||{},true)).join('')+'<button class="go" data-a="allena">Allenamento completato</button>';
  const ris=sc.es.map(f).filter(l=>l&&l.ob);
- if(ris.length)h+='<div class="box"><b>Risultato</b>'+ris.map(l=>'<p><b>'+esc(l.ex)+'</b>: '+esito(l)+'<br>Previsto '+l.ob[0]+' × '+l.ob[1]+'<br>Fatto: '+elenco(l)+'</p>').join('')+'</div>';
+ if(ris.length)h+='<div class="box"><b>Risultato</b>'+ris.map(l=>'<p><b>'+esc(l.ex)+'</b>: '+esito(l)+'<br>Previsto '+l.ob[0]+' × '+n(l.ob[1])+'<br>Fatto: '+elenco(l)+'</p>').join('')+'</div>';
  return h;
 }
 function daTesto(righe){
@@ -93,21 +93,49 @@ function daTesto(righe){
   if(!sc)nuova('Scheda dal PDF',[]);sc.es.push({ex,serie:+m[2],reps:+m[3]})});
  return out.filter(x=>x.es.length);
 }
+function daColonne(pagine){
+ const blocchi=[],giorni=[];
+ pagine.forEach((pg,p)=>{[0,1].forEach(col=>{
+  const righe=[];
+  pg.items.filter(i=>i.str.trim()&&(i.transform[4]>=pg.w*.39)===!!col).sort((a,b)=>b.transform[5]-a.transform[5]||a.transform[4]-b.transform[4]).forEach(i=>{const y=i.transform[5],r=righe[righe.length-1];
+   if(r&&Math.abs(r.y-y)<2.5){r.i.push(i)}else righe.push({y,i:[i]})});
+  let b=null;
+  righe.forEach(r=>{const t=r.i.sort((a,c)=>a.transform[4]-c.transform[4]).map(i=>i.str).join(' ').replace(/\s+/g,' ').trim(),pos=p*1e5-r.y,h=Math.max(...r.i.map(i=>i.height));
+   const g=t.match(/^Giorno\s*(\d+)$/i);if(g){giorni.push({pos,n:+g[1]});b=null;return}
+   const m=t.match(/^(\d{1,2})\s*-\s*(\D.*)$/);
+   if(m||(/^\d{1,2}$/.test(t)&&r.i[0].transform[4]<pg.w*(col?.43:.15))){b={pos,num:+(m?m[1]:t),nome:m?m[2]:'',righe:[]};blocchi.push(b);return}
+   if(b&&!/copyright|muscoli|^https?:|^pagina/i.test(t))b.righe.push({t,h})});
+ })});
+ const sc={};
+ blocchi.sort((a,b)=>a.pos-b.pos||a.num-b.num).forEach(b=>{
+  let nome=b.nome,rec=0,testo=[],note=[],hr=0;
+  if(!nome){const tutto=b.righe.map(x=>x.t).join(' '),m=tutto.match(/^(.+?):\s*(\d+\s*x\s*\d+)(.*)$/i);if(!m)return;nome=m[1];testo=[m[2]];note=[m[3].replace(/^[\s,]+/,'')];const r=tutto.match(/rec\s*:\s*(\d+)[:.](\d\d)/i);if(r)rec=+r[1]*60+ +r[2]}
+  else b.righe.forEach(x=>{const r=x.t.match(/^Rec\.?\s*:\s*(\d+)[.:](\d+)/i);if(r){rec=+r[1]*60+ +r[2];hr=x.h}else if(hr)(x.h>=hr*.85?testo:note).push(x.t)});
+  testo=testo.join(' ');if(!testo)return;
+  const coppie=[...testo.matchAll(/(\d+)\s*x\s*(\d+)/gi)],da=testo.match(/(\d+)\s*s?erie\s*da\s*(\d+)/i),solo=testo.match(/(\d+)\s*serie/i);
+  let serie=1,reps=1,tot=0,libero=true;
+  if(coppie.length){serie=coppie.reduce((a,c)=>a+ +c[1],0);reps=+coppie[0][2];tot=coppie.reduce((a,c)=>a+c[1]*c[2],0);libero=/max rep/i.test(testo);if(/1\s*set/i.test(testo))serie++}
+  else if(da){serie=+da[1]+1;reps=+da[2]}else if(solo)serie=+solo[1];
+  const g=giorni.filter(x=>x.pos<b.pos).sort((a,c)=>a.pos-c.pos).pop(),k=g?g.n:1;
+  (sc[k]=sc[k]||[]).push({num:b.num,ex:nome.trim(),serie,reps,tot,libero,testo,nota:note.join(' '),rec});
+ });
+ return Object.keys(sc).map((k,i)=>({id:Date.now()+i,nome:'Giorno '+k,gg:[],es:sc[k].sort((a,b)=>a.num-b.num).map(({num,...e})=>e)}));
+}
 async function importa(file){
  if(!window.pdfjsLib)return alert('Per leggere il PDF serve la connessione.');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
- const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,righe=[];
- for(let p=1;p<=pdf.numPages;p++){const c=await(await pdf.getPage(p)).getTextContent(),y={};
+ const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,righe=[],pagine=[];
+ for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p),c=await pg.getTextContent(),y={};pagine.push({w:pg.getViewport({scale:1}).width,items:c.items});
   c.items.forEach(i=>{const k=Math.round(i.transform[5]/4);(y[k]=y[k]||[]).push(i)});
   Object.keys(y).sort((a,b)=>b-a).forEach(k=>righe.push(y[k].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ')))}
- const nuove=daTesto(righe);
+ let nuove=daColonne(pagine);if(!nuove.length)nuove=daTesto(righe);
  if(!nuove.length)return alert('Non ho riconosciuto esercizi. Serve un PDF con testo e righe tipo: Panca piana 4x8');
  U().schede.push(...nuove);save();draw();alert('Importate '+nuove.length+' schede. Controllale e assegna i giorni con Modifica.');
 }
 function schede(){
  if(bozza)return '<input id="nome" placeholder="Nome scheda (es. Petto e tricipiti)" value="'+esc(bozza.nome)+'"><p>In quali giorni?</p><div class="d">'+GG.map((g,i)=>'<label>'+g+'<br><input type="checkbox" class="gg" value="'+i+'"'+(bozza.gg.includes(i)?' checked':'')+'></label>').join('')+'</div>'+'<details class="box"'+(bozza.es.length?'':' open')+'><summary>Scegli gli esercizi</summary>'+[...new Set([...BASE,...U().libreria,...bozza.es.map(x=>x.ex)])].map(x=>'<label><input type="checkbox" class="scelta" value="'+esc(x)+'"'+(bozza.es.some(y=>y.ex===x)?' checked':'')+'>'+esc(x)+'</label>').join('')+'<input id="altro" placeholder="Altro esercizio"><button data-a="piu">Aggiungi</button></details>'+bozza.es.map((e,i)=>riga(e,e,false)+(i?'<button class="x" data-a="su" data-v="'+i+'">↑ Sposta su '+esc(e.ex)+'</button>':'')).join('')+'<button class="go" data-a="salvasc">Salva scheda</button><button data-a="annulla">Annulla</button>';
  const s=U().schede;
- return '<h2>📋 Le tue schede</h2><div class="week">'+GG.map((g,i)=>{const a=s.filter(x=>x.gg.includes(i));return '<div class="riga"><span class="giorno'+(a.length?' on':'')+'">'+g+'</span><span>'+(a.map(x=>esc(x.nome)).join(', ')||'<small>non selezionato</small>')+'</span></div>'}).join('')+'</div>'+s.map(x=>'<div class="ex"><div class="testa"><b>'+esc(x.nome)+'</b><span class="chip">'+x.es.length+' esercizi</span></div><div class="pills">'+(x.gg.map(i=>'<span class="chip on">'+GG[i]+'</span>').join('')||'<small>Nessun giorno</small>')+'</div>'+x.es.map(e=>'<div class="voce"><span>'+esc(e.ex)+'</span><b>'+e.serie+' × '+e.reps+'</b></div>').join('')+'<div class="azioni"><button data-a="mod" data-v="'+x.id+'">✏️ Modifica</button><button data-a="dup" data-v="'+x.id+'">⧉ Duplica</button><button data-a="del" data-k="schede" data-v="'+x.id+'">🗑 Elimina</button></div></div>').join('')+'<button class="go" data-a="nuova">+ Nuova scheda</button><label class="box">📄 Importa scheda da PDF<input type="file" id="pdf" accept="application/pdf"></label>'+(s.length?'<button data-a="tab" data-v="calendario">Guarda la mia settimana →</button>':'');
+ return '<h2>📋 Le tue schede</h2><div class="week">'+GG.map((g,i)=>{const a=s.filter(x=>x.gg.includes(i));return '<div class="riga"><span class="giorno'+(a.length?' on':'')+'">'+g+'</span><span>'+(a.map(x=>esc(x.nome)).join(', ')||'<small>non selezionato</small>')+'</span></div>'}).join('')+'</div>'+s.map(x=>'<div class="ex"><div class="testa"><b>'+esc(x.nome)+'</b><span class="chip">'+x.es.length+' esercizi</span></div><div class="pills">'+(x.gg.map(i=>'<span class="chip on">'+GG[i]+'</span>').join('')||'<small>Nessun giorno</small>')+'</div>'+x.es.map(e=>'<div class="voce"><span>'+esc(e.ex)+'</span><b>'+esc(e.testo||e.serie+' × '+e.reps)+'</b></div>').join('')+'<div class="azioni"><button data-a="mod" data-v="'+x.id+'">✏️ Modifica</button><button data-a="dup" data-v="'+x.id+'">⧉ Duplica</button><button data-a="del" data-k="schede" data-v="'+x.id+'">🗑 Elimina</button></div></div>').join('')+'<button class="go" data-a="nuova">+ Nuova scheda</button><label class="box">📄 Importa scheda da PDF<input type="file" id="pdf" accept="application/pdf"></label>'+(s.length?'<button data-a="tab" data-v="calendario">Guarda la mia settimana →</button>':'');
 }
 const storia=k=>ord(k==='Peso'?U().pesi:U().misure.filter(x=>x.m[k])).map(x=>({d:x.d,v:k==='Peso'?x.kg:+x.m[k]}));
 const anello=(pc,t)=>'<div class="ring" role="img" aria-label="'+pc+'% di '+esc(t)+'" style="background:conic-gradient(var(--acc) '+pc+'%,var(--line) 0)"><span>'+pc+'%</span></div>';
@@ -203,7 +231,7 @@ function draw(){
  if(!me){app.innerHTML='<div class="box"><p>Come ti chiami?</p><input id="nome" placeholder="Il tuo nome"><button class="go" data-a="entra">Inizia</button></div>';return}
  app.innerHTML='<div class="row"><span>Ciao '+esc(U().nome)+' 👋</span><button class="x" data-a="tab" data-v="profilo">Profilo</button></div>'+(tab==='calendario'?scelta(iso(new Date())):'')+(tab==='home'||tab==='obiettivi'?'':meta())+{home:dashboard,schede,calendario,oggi,corpo,grafici,obiettivi,profilo}[tab]()+'<nav>'+[['home','<span>🏠</span>Home'],['schede','<span>📋</span>Schede'],['calendario','<span>📅</span>Agenda'],['oggi','<span>🏋️</span>Allena'],['corpo','<span>📏</span>Forma'],['grafici','<span>📈</span>Grafici']].map(t=>'<button data-a="tab" data-v="'+t[0]+'" aria-current="'+(tab===t[0])+'">'+t[1]+'</button>').join('')+'</nav>';
 }
-function tieni(){bozza.nome=$('nome').value;bozza.gg=[...app.querySelectorAll('.gg:checked')].map(c=>+c.value);bozza.es=leggi().map(x=>({ex:x.ex,serie:x.serie||'',reps:x.reps||'',rec:x.rec||'',dopo:x.dopo||''}))}
+function tieni(){bozza.nome=$('nome').value;bozza.gg=[...app.querySelectorAll('.gg:checked')].map(c=>+c.value);const prima=bozza.es;bozza.es=leggi().map(x=>({ex:x.ex,serie:x.serie||'',reps:x.reps||'',rec:x.rec||'',dopo:x.dopo||''})).map(x=>{const o=prima.find(y=>y.ex===x.ex);return o&&o.testo&&o.serie==x.serie&&o.reps==x.reps?{...o,...x}:x})}
 app.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v,u=me&&U(),id=Date.now();
  if(a==='entra'){const nome=$('nome').value.trim();if(!nome)return alert('Scrivi il tuo nome.');me='u:'+nome.toLowerCase();if(!db.users[me])db.users[me]={nome,log:[],pesi:[]};aggiorna(U());save()}
  if(a==='tab'){tab=v;bozza=null;mese=0;if(v==='oggi'){giorno=iso(new Date());delete sel.sc}}
@@ -230,7 +258,7 @@ app.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.data
   const r=[...app.querySelectorAll('.es')].map(el=>({ex:el.dataset.ex,nota:el.querySelector('.nota').value,sets:leggiSet(el).filter(x=>num(x.reps)>0).map(x=>({kg:num(x.kg),reps:num(x.reps),rir:x.rir}))}));
   if(!r.some(x=>x.sets.length))return alert('Compila almeno una serie.');
   if(r.some(x=>!x.sets.length)&&!confirm('Alcuni esercizi sono vuoti: li salvo come non fatti?'))return;
-  u.log=u.log.filter(l=>!(l.d===giorno&&r.some(x=>x.ex===l.ex))).concat(r.map((x,i)=>{const o=sc.es.find(y=>y.ex===x.ex),c=x.sets.length,tot=x.sets.reduce((t,y)=>t+y.reps,0);return{id:id+i,d:giorno,ex:x.ex,nota:x.nota,sets:x.sets,serie:c,reps:c?tot/c:0,kg:c?Math.max(...x.sets.map(y=>y.kg)):0,ob:[o.serie,o.reps]}}));
+  u.log=u.log.filter(l=>!(l.d===giorno&&r.some(x=>x.ex===l.ex))).concat(r.map((x,i)=>{const o=sc.es.find(y=>y.ex===x.ex),c=x.sets.length,tot=x.sets.reduce((t,y)=>t+y.reps,0);return{id:id+i,d:giorno,ex:x.ex,nota:x.nota,sets:x.sets,serie:c,reps:c?tot/c:0,kg:c?Math.max(...x.sets.map(y=>y.kg)):0,ob:o.libero?null:[o.serie,o.tot?o.tot/o.serie:o.reps]}}));
   r.forEach(x=>delete u.bozze[giorno+'|'+x.ex]);save()}
  if(a==='peso'){const kg=num($('pk').value),d=$('cd').value;if(!(kg>0)||!d)return alert('Inserisci data e peso.');u.pesi.push({id,d,kg});if(u.ob.Peso&&u.start==null)u.start=kg;save()}
  if(a==='misure'){const m={},d=$('cd').value;app.querySelectorAll('[data-m]').forEach(i=>{if(num(i.value)>0)m[i.dataset.m]=num(i.value)});if(!Object.keys(m).length||!d)return alert('Inserisci almeno una misura.');u.misure.push({id,d,m});save()}
