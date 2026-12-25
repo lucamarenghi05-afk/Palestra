@@ -135,7 +135,7 @@ async function importa(file){
 function schede(){
  if(bozza)return '<input id="nome" placeholder="Nome scheda (es. Petto e tricipiti)" value="'+esc(bozza.nome)+'"><p>In quali giorni?</p><div class="d">'+GG.map((g,i)=>'<label>'+g+'<br><input type="checkbox" class="gg" value="'+i+'"'+(bozza.gg.includes(i)?' checked':'')+'></label>').join('')+'</div>'+'<details class="box"'+(bozza.es.length?'':' open')+'><summary>Scegli gli esercizi</summary>'+[...new Set([...BASE,...U().libreria,...bozza.es.map(x=>x.ex)])].map(x=>'<label><input type="checkbox" class="scelta" value="'+esc(x)+'"'+(bozza.es.some(y=>y.ex===x)?' checked':'')+'>'+esc(x)+'</label>').join('')+'<input id="altro" placeholder="Altro esercizio"><button data-a="piu">Aggiungi</button></details>'+bozza.es.map((e,i)=>riga(e,e,false)+(i?'<button class="x" data-a="su" data-v="'+i+'">↑ Sposta su '+esc(e.ex)+'</button>':'')).join('')+'<button class="go" data-a="salvasc">Salva scheda</button><button data-a="annulla">Annulla</button>';
  const s=U().schede;
- return '<h2>📋 Le tue schede</h2><div class="week">'+GG.map((g,i)=>{const a=s.filter(x=>x.gg.includes(i));return '<div class="riga"><span class="giorno'+(a.length?' on':'')+'">'+g+'</span><span>'+(a.map(x=>esc(x.nome)).join(', ')||'<small>non selezionato</small>')+'</span></div>'}).join('')+'</div>'+s.map(x=>'<div class="ex"><div class="testa"><b>'+esc(x.nome)+'</b><span class="chip">'+x.es.length+' esercizi</span></div><div class="pills">'+(x.gg.map(i=>'<span class="chip on">'+GG[i]+'</span>').join('')||'<small>Nessun giorno</small>')+'</div>'+x.es.map(e=>'<div class="voce"><span>'+esc(e.ex)+'</span><b>'+esc(e.testo||e.serie+' × '+e.reps)+'</b></div>').join('')+'<div class="azioni"><button data-a="mod" data-v="'+x.id+'">✏️ Modifica</button><button data-a="dup" data-v="'+x.id+'">⧉ Duplica</button><button data-a="del" data-k="schede" data-v="'+x.id+'">🗑 Elimina</button></div></div>').join('')+'<button class="go" data-a="nuova">+ Nuova scheda</button><label class="box">📄 Importa scheda da PDF<input type="file" id="pdf" accept="application/pdf"></label>'+(s.length?'<button data-a="tab" data-v="calendario">Guarda la mia settimana →</button>':'');
+ return '<h2>📋 Le tue schede</h2><div class="week">'+GG.map((g,i)=>{const a=s.filter(x=>x.gg.includes(i));return '<div class="riga"><span class="giorno'+(a.length?' on':'')+'">'+g+'</span><select data-gg="'+i+'" aria-label="Scheda di '+g+'"><option value="0">non selezionato</option>'+s.map(x=>'<option value="'+x.id+'"'+(a[0]===x?' selected':'')+'>'+esc(x.nome)+'</option>').join('')+'</select></div>'}).join('')+'</div>'+s.map(x=>'<div class="ex"><div class="testa"><b>'+esc(x.nome)+'</b><span class="chip">'+x.es.length+' esercizi</span></div><div class="pills">'+(x.gg.map(i=>'<span class="chip on">'+GG[i]+'</span>').join('')||'<small>Nessun giorno</small>')+'</div>'+x.es.map(e=>'<div class="voce"><span>'+esc(e.ex)+'</span><b>'+esc(e.testo||e.serie+' × '+e.reps)+'</b></div>').join('')+'<div class="azioni"><button data-a="mod" data-v="'+x.id+'">✏️ Modifica</button><button data-a="dup" data-v="'+x.id+'">⧉ Duplica</button><button data-a="del" data-k="schede" data-v="'+x.id+'">🗑 Elimina</button></div></div>').join('')+'<button class="go" data-a="nuova">+ Nuova scheda</button><label class="box">📄 Importa scheda da PDF<input type="file" id="pdf" accept="application/pdf"></label>'+(s.length?'<button data-a="tab" data-v="calendario">Guarda la mia settimana →</button>':'');
 }
 const storia=k=>ord(k==='Peso'?U().pesi:U().misure.filter(x=>x.m[k])).map(x=>({d:x.d,v:k==='Peso'?x.kg:+x.m[k]}));
 const anello=(pc,t)=>'<div class="ring" role="img" aria-label="'+pc+'% di '+esc(t)+'" style="background:conic-gradient(var(--acc) '+pc+'%,var(--line) 0)"><span>'+pc+'%</span></div>';
@@ -189,11 +189,21 @@ function grafici(){
  if(es)h+='<h3>Carichi</h3><select data-s="ex">'+ex.map(e=>'<option'+(e===es?' selected':'')+'>'+esc(e)+'</option>').join('')+'</select>'+grafico(es,ord(u.log.filter(x=>x.ex===es)).map(x=>({d:x.d,v:x.kg})),'kg');
  return h;
 }
+function csv(){
+ const u=U(),r=[['Tipo','Data','Voce','Serie','Kg / cm','Ripetizioni','RIR','Note']];
+ ord(u.log).forEach(l=>(l.sets||[{kg:l.kg,reps:l.reps,rir:l.rir}]).forEach((x,i)=>r.push(['Allenamento',l.d,l.ex,l.sets?i+1:l.serie,x.kg,x.reps,x.rir,l.nota])));
+ ord(u.pesi).forEach(p=>r.push(['Peso',p.d,'Peso corporeo','',p.kg]));
+ ord(u.misure).forEach(p=>Object.entries(p.m).forEach(([k,v])=>r.push(['Misura',p.d,k,'',v])));
+ ['Peso',...MIS].forEach(k=>{const p=storia(k);if(p.length>1)r.push(['Miglioramento',p[p.length-1].d,k,'',p[p.length-1].v-p[0].v,'','','dal '+p[0].d]);if(u.ob[k])r.push(['Obiettivo','',k,'',u.ob[k]])});
+ const cella=v=>{let t=typeof v==='number'?String(Math.round(v*100)/100).replace('.',','):String(v??'');if(typeof v!=='number'&&/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+ return '\ufeff'+r.map(x=>x.map(cella).join(';')).join('\r\n');
+}
+function scarica(nome,testo,tipo){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([testo],{type:tipo}));l.download=nome;l.click()}
 function profilo(){
  const u=U(),i=u.info||{},p=ord(u.pesi).pop();
  const campo=(k,l)=>'<label>'+l+'<input data-i="'+k+'" value="'+esc(i[k]||'')+'"></label>';
  const lib=u.libreria.map((x,j)=>'<div class="row">'+esc(x)+'<button class="x" data-a="tolib" data-v="'+j+'">Elimina</button></div>').join('');
- return '<h2>Profilo</h2><div class="box"><b>I miei esercizi</b>'+(lib||'<p>Aggiungili mentre crei una scheda.</p>')+'</div><div class="box">Giorni di allenamento: <b>'+new Set(u.log.map(x=>x.d)).size+'</b><br>Schede: <b>'+u.schede.length+'</b><br>Ultimo peso: <b>'+(p?n(p.kg)+' kg':'–')+'</b></div><div class="box">'+campo('eta','Età')+campo('altezza','Altezza (cm)')+campo('scopo','Obiettivo (es. massa, forza)')+campo('livello','Livello')+campo('dal','Mi alleno dal')+'<button class="go" data-a="info">Salva informazioni</button></div><div class="box"><input id="nn" value="'+esc(U().nome)+'"><button data-a="rinomina">Cambia nome</button></div><div class="box"><b>Copia di sicurezza</b><button class="go" data-a="esporta">Scarica i miei dati</button><label>Ricarica da file<input type="file" id="file" accept=".json"></label></div>';
+ return '<h2>Profilo</h2><div class="box"><b>I miei esercizi</b>'+(lib||'<p>Aggiungili mentre crei una scheda.</p>')+'</div><div class="box">Giorni di allenamento: <b>'+new Set(u.log.map(x=>x.d)).size+'</b><br>Schede: <b>'+u.schede.length+'</b><br>Ultimo peso: <b>'+(p?n(p.kg)+' kg':'–')+'</b></div><div class="box">'+campo('eta','Età')+campo('altezza','Altezza (cm)')+campo('scopo','Obiettivo (es. massa, forza)')+campo('livello','Livello')+campo('dal','Mi alleno dal')+'<button class="go" data-a="info">Salva informazioni</button></div><div class="box"><input id="nn" value="'+esc(U().nome)+'"><button data-a="rinomina">Cambia nome</button></div><div class="box"><b>Copia di sicurezza</b><button class="go" data-a="excel">Esporta progressi (Excel)</button><button data-a="esporta">Scarica copia di sicurezza</button><label>Ricarica da file<input type="file" id="file" accept=".json"></label></div>';
 }
 const schedaDi=d=>{const u=U();return u.piano[d]!==undefined?u.schede.find(x=>x.id==u.piano[d]):u.schede.find(x=>x.gg.includes(wd(d)))};
 function saltato(d){
@@ -264,11 +274,13 @@ app.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.data
  if(a==='misure'){const m={},d=$('cd').value;app.querySelectorAll('[data-m]').forEach(i=>{if(num(i.value)>0)m[i.dataset.m]=num(i.value)});if(!Object.keys(m).length||!d)return alert('Inserisci almeno una misura.');u.misure.push({id,d,m});save()}
  if(a==='del'){if(!confirm('Eliminare?'))return;u[b.dataset.k]=u[b.dataset.k].filter(x=>x.id!=v);save()}
  if(a==='pin'){if(!$('npin').value)return alert('Scrivi il nuovo PIN.');u.pin=$('npin').value;save();alert('PIN cambiato.')}
+ if(a==='excel'){scarica('progressi-palestra.csv',csv(),'text/csv');return}
  if(a==='esporta'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(u)],{type:'application/json'}));l.download='profilo-palestra.json';l.click();return}
  draw();
 };
 app.oninput=e=>{const r=e.target.closest('.es');if(r&&tab==='oggi')tieniBozza(r)};
 app.onchange=e=>{const t=e.target;
+ if(t.dataset.gg){const i=+t.dataset.gg;U().schede.forEach(x=>{x.gg=x.gg.filter(g=>g!==i);if(x.id==t.value)x.gg.push(i)});save();draw()}
  if(t.dataset.p){const d=t.dataset.p;U().piano[d]=+t.value;delete U().giorni[d];save();draw()}
  if(t.classList.contains('scelta')){tieni();const i=bozza.es.findIndex(x=>x.ex===t.value);if(t.checked){if(i<0)bozza.es.push({ex:t.value,serie:3,reps:10})}else bozza.es.splice(i,1);draw();app.querySelector('details').open=true}
  if(t.id==='giorno'&&t.value){giorno=t.value;delete sel.sc;draw()}
